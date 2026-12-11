@@ -105,9 +105,9 @@ export function DocumentList({
                   {d.status === "ready" && d.extraction && <span>· {EXTRACTION_LABEL[d.extraction]}</span>}
                 </p>
                 {d.status === "failed" && d.error && <p className="mt-1 text-[11px] text-red-600">{d.error}</p>}
-                {d.extraction === "text-layer" && d.status === "ready" && (
+                {(d.extraction === "text-layer" || d.extraction === "mixed") && d.status === "ready" && (
                   <p className="mt-1 text-[11px] text-amber-700">
-                    Tables may have lost their layout - answers from tables are less reliable.
+                    Some pages couldn't be read by AI, so tables there may have lost their layout - answers from those tables are less reliable.
                   </p>
                 )}
               </div>

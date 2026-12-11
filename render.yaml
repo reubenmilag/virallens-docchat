@@ -1,0 +1,27 @@
+# Render Blueprint: one web service runs the Next.js UI (public, $PORT) and the
+# Express API (internal, :4000). Set GEMINI_API_KEY in the dashboard.
+services:
+  - type: web
+    name: docchat
+    runtime: node
+    plan: starter            # a persistent disk needs a paid plan; see DATA_DIR note
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: API_PORT
+        value: "4000"
+      - key: DATA_DIR
+        value: /var/data
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+    disk:
+      name: docchat-data
+      mountPath: /var/data
+      sizeGB: 1
