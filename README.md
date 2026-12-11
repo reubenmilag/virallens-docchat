@@ -92,7 +92,8 @@ The brief listed six things early users said. Each one drove a decision:
   privacy simple. The cost: a document can't be re-processed later (for example with a
   better model) without uploading it again, and a server restart mid-processing asks for
   a re-upload.
-- **Models and quotas.** Answers use `gemini-3.5-flash-lite` (about 4s). PDF transcription
+- **Models and quotas.** Answers use `gemini-3.5-flash-lite` (about 4s), with
+  `gemini-3.1-flash-lite` as a backup when it is busy. PDF transcription
   tries `gemini-3.5-flash-lite` and falls back to `gemini-3.5-flash`. Both are configurable.
   Calls are paced under Gemini's per-minute quotas (the free tier allows 100 embedding texts
   per minute, and every chunk is one). On a 429, ingestion waits the `retryDelay` Gemini asks

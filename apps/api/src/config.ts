@@ -24,7 +24,11 @@ export const config = {
     | "gemini"
     | "fake",
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
-  chatModel: process.env.GEMINI_CHAT_MODEL ?? "gemini-3.5-flash-lite",
+  // Tried in order for answers; the second is a backup when the first is busy.
+  chatModels: (process.env.GEMINI_CHAT_MODELS ?? "gemini-3.5-flash-lite,gemini-3.1-flash-lite")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean),
   // Tried in order for PDF transcription. flash-lite reads tables well and has
   // far more free-tier headroom; flash is the fallback when lite is unavailable.
   transcribeModels: (process.env.GEMINI_TRANSCRIBE_MODELS ?? "gemini-3.5-flash-lite,gemini-3.5-flash")

@@ -97,19 +97,32 @@ export class GeminiProvider implements LlmProvider {
     prompt: string;
     schema: Record<string, unknown>;
   }): Promise<T> {
-    const res = await withRetry(async () => {
-      await this.generateLimiter.acquire();
-      return this.ai.models.generateContent({
-        model: config.chatModel,
-        contents: [{ role: "user", parts: [{ text: req.prompt }] }],
-        config: {
-          systemInstruction: req.system,
-          temperature: 0,
-          responseMimeType: "application/json",
-          responseJsonSchema: req.schema,
-        },
-      });
-    }, false);
+    // Try the primary chat model, then the backup: a busy or rate-limited
+    // model should not turn into a failed answer for the user.
+    let res: Awaited<ReturnType<typeof this.ai.models.generateContent>> | undefined;
+    let lastErr: unknown;
+    for (const model of config.chatModels) {
+      try {
+        res = await withRetry(async () => {
+          await this.generateLimiter.acquire();
+          return this.ai.models.generateContent({
+            model,
+            contents: [{ role: "user", parts: [{ text: req.prompt }] }],
+            config: {
+              systemInstruction: req.system,
+              temperature: 0,
+              responseMimeType: "application/json",
+              responseJsonSchema: req.schema,
+            },
+          });
+        }, false);
+        break;
+      } catch (err) {
+        lastErr = err;
+        console.warn(`[chat] ${model} failed (${statusOf(err) ?? "network"}), trying next model`);
+      }
+    }
+    if (!res) throw lastErr;
     const text = res.text ?? "";
     try {
       return JSON.parse(text) as T;
@@ -133,8 +146,8 @@ function normalise(v: Float32Array): Float32Array {
  * wait out a full quota window; interactive callers give up quickly.
  */
 async function withRetry<T>(fn: () => Promise<T>, patient: boolean): Promise<T> {
-  const attempts = patient ? 6 : 2;
-  const maxWaitMs = patient ? 65_000 : 3_000;
+  const attempts = patient ? 6 : 3;
+  const maxWaitMs = patient ? 65_000 : 5_000;
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
