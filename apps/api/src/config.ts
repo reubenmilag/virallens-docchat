@@ -24,12 +24,15 @@ export const config = {
     | "gemini"
     | "fake",
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
-  chatModel: process.env.GEMINI_CHAT_MODEL ?? "gemini-2.5-flash",
+  // Answers need to be fast; transcription runs in the background and needs
+  // the stronger model to keep tables intact.
+  chatModel: process.env.GEMINI_CHAT_MODEL ?? "gemini-3.5-flash-lite",
+  transcribeModel: process.env.GEMINI_TRANSCRIBE_MODEL ?? "gemini-3.5-flash",
   embedModel: process.env.GEMINI_EMBED_MODEL ?? "gemini-embedding-001",
   embedDims: num("EMBED_DIMS", 768),
   maxUploadBytes: num("MAX_UPLOAD_MB", 25) * 1024 * 1024,
-  pdfPagesPerBatch: num("PDF_PAGES_PER_BATCH", 6),
-  ingestConcurrency: num("INGEST_CONCURRENCY", 3),
+  pdfPagesPerBatch: num("PDF_PAGES_PER_BATCH", 3),
+  ingestConcurrency: num("INGEST_CONCURRENCY", 4),
   // Retrieval
   topKPerRetriever: num("TOP_K_PER_RETRIEVER", 24),
   contextChunks: num("CONTEXT_CHUNKS", 8),

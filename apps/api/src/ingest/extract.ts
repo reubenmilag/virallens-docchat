@@ -72,8 +72,13 @@ async function extractPdf(bytes: Uint8Array, llm: LlmProvider): Promise<Extracti
       const md = await llm.transcribePdf(await slice.save(), b.first, b.count);
       const pages = splitPages(md, b.first, b.count);
       if (pages) return { pages, ai: true };
-    } catch {
-      // fall through to the text layer
+      console.warn(`[ingest] pages ${b.first}-${b.first + b.count - 1}: transcription missed page markers, using text layer`);
+    } catch (err) {
+      // Never fail silently: a misconfigured model once hid behind this fallback.
+      console.warn(
+        `[ingest] pages ${b.first}-${b.first + b.count - 1}: transcription failed, using text layer:`,
+        err instanceof Error ? err.message.slice(0, 300) : err,
+      );
     }
     const pages: Page[] = [];
     for (let p = b.first; p < b.first + b.count; p++) {

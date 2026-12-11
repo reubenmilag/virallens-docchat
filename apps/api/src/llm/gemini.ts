@@ -54,7 +54,7 @@ export class GeminiProvider implements LlmProvider {
   async transcribePdf(pdf: Uint8Array, firstPage: number, pageCount: number): Promise<string> {
     const res = await withRetry(() =>
       this.ai.models.generateContent({
-        model: config.chatModel,
+        model: config.transcribeModel,
         contents: [
           {
             role: "user",
