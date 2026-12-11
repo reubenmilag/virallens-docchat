@@ -12,3 +12,5 @@ out/
 coverage/
 *.tsbuildinfo
 next-env.d.ts
+.claude/
+data-fake/

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { clearSession, hashPassword, requireAuth, setSession, verifyPassword } from "../auth.js";
 import type { DB } from "../db.js";
