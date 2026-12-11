@@ -1,10 +1,16 @@
 # Render Blueprint: one web service runs the Next.js UI (public, $PORT) and the
 # Express API (internal, :4000). Set GEMINI_API_KEY in the dashboard.
+#
+# The demo runs on the FREE plan: no persistent disk, so the SQLite file is
+# wiped on every restart, redeploy or spin-down. For real use switch to a paid
+# plan and add a disk:
+#   plan: starter
+#   disk: { name: docchat-data, mountPath: /var/data, sizeGB: 1 }   + DATA_DIR=/var/data
 services:
   - type: web
     name: docchat
     runtime: node
-    plan: starter            # a persistent disk needs a paid plan; see DATA_DIR note
+    plan: free
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
@@ -15,13 +21,7 @@ services:
         value: "22"
       - key: API_PORT
         value: "4000"
-      - key: DATA_DIR
-        value: /var/data
       - key: JWT_SECRET
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
-    disk:
-      name: docchat-data
-      mountPath: /var/data
-      sizeGB: 1

@@ -4,7 +4,9 @@ Sign up, upload your own PDFs, text or Markdown files, and ask questions in plai
 language. Every answer links to the exact passages it came from, and when your
 documents don't contain the answer, DocChat says so instead of guessing.
 
-**Live demo:** _deployed URL goes here_
+**Live demo:** _deployed URL goes here_ (free hosting: the first request after 15 idle
+minutes takes about a minute to wake up, and **all accounts and documents are wiped
+whenever the server restarts**, so if your upload disappears, that's why.)
 **Run locally (one command after setup):** `npm run dev`
 
 ---
@@ -189,6 +191,10 @@ than none.
 The app is two Node processes behind one public URL: Next.js serves the UI on `$PORT` and
 proxies `/api` to Express on port 4000. [`render.yaml`](render.yaml) deploys both as one
 web service. Set `GEMINI_API_KEY` in the host's dashboard. `JWT_SECRET` is generated.
+
+The demo uses Render's free plan, which has no persistent disk: the SQLite file is wiped
+on restart. The blueprint explains the two-line change (paid plan + disk) for durable
+storage. That is a deliberate cost trade-off for a demo, not how this would ship.
 
 ## Repo layout
 
