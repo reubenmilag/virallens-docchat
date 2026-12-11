@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DB } from "../db.js";
 import { embeddingToBlob } from "../db.js";
 import type { LlmProvider } from "../llm/types.js";
+import { friendlyLlmError, statusOf } from "../llm/ratelimit.js";
 import { chunkPages, embeddingText } from "./chunk.js";
 import { extract } from "./extract.js";
 
@@ -63,7 +64,11 @@ export async function ingest(db: DB, llm: LlmProvider, job: IngestJob): Promise<
     });
     commit();
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Processing failed";
+    // Our own errors are already user-facing; provider errors are translated
+    // (never show raw API JSON to the user).
+    const own = err instanceof Error && statusOf(err) === undefined && !/^\s*\{/.test(err.message);
+    const message = own ? (err as Error).message : friendlyLlmError(err);
+    if (!own) console.warn("[ingest] failed:", err instanceof Error ? err.message.slice(0, 300) : err);
     db.prepare(
       `UPDATE documents SET status = 'failed', error = ?, updated_at = datetime('now')
        WHERE id = ? AND user_id = ? AND version = ?`,

@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { DB } from "../db.js";
 import type { LlmProvider } from "../llm/types.js";
+import { friendlyLlmError } from "../llm/ratelimit.js";
 import { answerQuestion, type Citation } from "../services/answer.js";
 
 interface MessageRow {
@@ -124,7 +125,7 @@ export function chatRouter(db: DB, llm: LlmProvider): Router {
         `INSERT INTO messages (id, conversation_id, user_id, role, content, status)
          VALUES (?, ?, ?, 'assistant', ?, 'error')`,
       ).run(id, conversationId, userId, "Something went wrong while answering. Please try again.");
-      return res.status(502).json({ error: "The AI service failed to answer. Please try again.", conversationId });
+      return res.status(502).json({ error: friendlyLlmError(err), conversationId });
     }
 
     const asstId = randomUUID();

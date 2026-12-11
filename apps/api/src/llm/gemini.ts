@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { config } from "../config.js";
+import { RateLimiter, retryDelaySeconds, statusOf } from "./ratelimit.js";
 import type { EmbedKind, LlmProvider } from "./types.js";
 
 const TRANSCRIBE_PROMPT = (first: number, count: number) => `You are a document transcription engine.
@@ -16,6 +17,9 @@ Rules:
 export class GeminiProvider implements LlmProvider {
   readonly name = "gemini";
   private ai: GoogleGenAI;
+  // Free-tier quotas are per minute; pace calls instead of tripping them.
+  private embedLimiter = new RateLimiter(config.embedPerMinute);
+  private generateLimiter = new RateLimiter(config.generatePerMinute);
 
   constructor(apiKey: string) {
     if (!apiKey) {
@@ -30,18 +34,22 @@ export class GeminiProvider implements LlmProvider {
     const out: Float32Array[] = [];
     // The embed endpoint accepts batches; keep them modest to stay under limits.
     const BATCH = 50;
+    // Queries are interactive: fail fast. Ingestion runs in the background and
+    // can wait out a quota window.
+    const patient = kind === "document";
     for (let i = 0; i < texts.length; i += BATCH) {
       const batch = texts.slice(i, i + BATCH);
-      const res = await withRetry(() =>
-        this.ai.models.embedContent({
+      const res = await withRetry(async () => {
+        await this.embedLimiter.acquire(batch.length);
+        return this.ai.models.embedContent({
           model: config.embedModel,
           contents: batch,
           config: {
             taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
             outputDimensionality: config.embedDims,
           },
-        }),
-      );
+        });
+      }, patient);
       const embs = res.embeddings ?? [];
       if (embs.length !== batch.length) {
         throw new Error(`Embedding count mismatch: got ${embs.length}, expected ${batch.length}`);
@@ -52,24 +60,35 @@ export class GeminiProvider implements LlmProvider {
   }
 
   async transcribePdf(pdf: Uint8Array, firstPage: number, pageCount: number): Promise<string> {
-    const res = await withRetry(() =>
-      this.ai.models.generateContent({
-        model: config.transcribeModel,
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { inlineData: { mimeType: "application/pdf", data: Buffer.from(pdf).toString("base64") } },
-              { text: TRANSCRIBE_PROMPT(firstPage, pageCount) },
+    const data = Buffer.from(pdf).toString("base64");
+    let lastErr: unknown;
+    for (const model of config.transcribeModels) {
+      try {
+        const res = await withRetry(async () => {
+          await this.generateLimiter.acquire();
+          return this.ai.models.generateContent({
+            model,
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { inlineData: { mimeType: "application/pdf", data } },
+                  { text: TRANSCRIBE_PROMPT(firstPage, pageCount) },
+                ],
+              },
             ],
-          },
-        ],
-        config: { temperature: 0 },
-      }),
-    );
-    const text = res.text ?? "";
-    if (!text.trim()) throw new Error("Empty transcription");
-    return text;
+            config: { temperature: 0 },
+          });
+        }, true);
+        const text = res.text ?? "";
+        if (text.trim()) return text;
+        lastErr = new Error(`Empty transcription from ${model}`);
+      } catch (err) {
+        lastErr = err;
+        console.warn(`[ingest] ${model} failed for pages ${firstPage}+, trying next model`);
+      }
+    }
+    throw lastErr;
   }
 
   async generateJson<T>(req: {
@@ -78,8 +97,9 @@ export class GeminiProvider implements LlmProvider {
     prompt: string;
     schema: Record<string, unknown>;
   }): Promise<T> {
-    const res = await withRetry(() =>
-      this.ai.models.generateContent({
+    const res = await withRetry(async () => {
+      await this.generateLimiter.acquire();
+      return this.ai.models.generateContent({
         model: config.chatModel,
         contents: [{ role: "user", parts: [{ text: req.prompt }] }],
         config: {
@@ -88,8 +108,8 @@ export class GeminiProvider implements LlmProvider {
           responseMimeType: "application/json",
           responseJsonSchema: req.schema,
         },
-      }),
-    );
+      });
+    }, false);
     const text = res.text ?? "";
     try {
       return JSON.parse(text) as T;
@@ -107,18 +127,29 @@ function normalise(v: Float32Array): Float32Array {
   return v;
 }
 
-/** Retry transient failures (429 / 5xx / network) with exponential backoff. */
-async function withRetry<T>(fn: () => Promise<T>, attempts = 4): Promise<T> {
+/**
+ * Retry transient failures (429 / 5xx / network). When Gemini says how long to
+ * wait (retryDelay), honour it. `patient` callers (background ingestion) may
+ * wait out a full quota window; interactive callers give up quickly.
+ */
+async function withRetry<T>(fn: () => Promise<T>, patient: boolean): Promise<T> {
+  const attempts = patient ? 6 : 2;
+  const maxWaitMs = patient ? 65_000 : 3_000;
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
       return await fn();
     } catch (err) {
       lastErr = err;
-      const status = (err as { status?: number }).status;
+      const status = statusOf(err);
       const transient = status === undefined || status === 429 || status >= 500;
-      if (!transient || i === attempts - 1) break;
-      await new Promise((r) => setTimeout(r, 500 * 2 ** i + Math.random() * 250));
+      // A daily quota will not recover by waiting.
+      const daily = /per ?day|PerDay/i.test(err instanceof Error ? err.message : "");
+      if (!transient || daily || i === attempts - 1) break;
+      const hinted = retryDelaySeconds(err);
+      const wait = hinted !== null ? hinted * 1000 + 500 : 1000 * 2 ** i + Math.random() * 500;
+      if (wait > maxWaitMs) break;
+      await new Promise((r) => setTimeout(r, wait));
     }
   }
   throw lastErr;

@@ -24,15 +24,22 @@ export const config = {
     | "gemini"
     | "fake",
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
-  // Answers need to be fast; transcription runs in the background and needs
-  // the stronger model to keep tables intact.
   chatModel: process.env.GEMINI_CHAT_MODEL ?? "gemini-3.5-flash-lite",
-  transcribeModel: process.env.GEMINI_TRANSCRIBE_MODEL ?? "gemini-3.5-flash",
+  // Tried in order for PDF transcription. flash-lite reads tables well and has
+  // far more free-tier headroom; flash is the fallback when lite is unavailable.
+  transcribeModels: (process.env.GEMINI_TRANSCRIBE_MODELS ?? "gemini-3.5-flash-lite,gemini-3.5-flash")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean),
   embedModel: process.env.GEMINI_EMBED_MODEL ?? "gemini-embedding-001",
   embedDims: num("EMBED_DIMS", 768),
   maxUploadBytes: num("MAX_UPLOAD_MB", 25) * 1024 * 1024,
   pdfPagesPerBatch: num("PDF_PAGES_PER_BATCH", 3),
-  ingestConcurrency: num("INGEST_CONCURRENCY", 4),
+  ingestConcurrency: num("INGEST_CONCURRENCY", 2),
+  // Defaults sit just under Gemini's free-tier per-minute quotas (100 embed
+  // texts/min). Raise them on a paid tier.
+  embedPerMinute: num("EMBED_PER_MINUTE", 90),
+  generatePerMinute: num("GENERATE_PER_MINUTE", 30),
   // Retrieval
   topKPerRetriever: num("TOP_K_PER_RETRIEVER", 24),
   contextChunks: num("CONTEXT_CHUNKS", 8),

@@ -92,9 +92,12 @@ The brief listed six things early users said. Each one drove a decision:
   privacy simple. The cost: a document can't be re-processed later (for example with a
   better model) without uploading it again, and a server restart mid-processing asks for
   a re-upload.
-- **Two models.** A fast model answers questions (`gemini-3.5-flash-lite`, about 4s);
-  a stronger model does the one-off background transcription (`gemini-3.5-flash`). Both
-  are configurable via env.
+- **Models and quotas.** Answers use `gemini-3.5-flash-lite` (about 4s). PDF transcription
+  tries `gemini-3.5-flash-lite` and falls back to `gemini-3.5-flash`. Both are configurable.
+  Calls are paced under Gemini's per-minute quotas (the free tier allows 100 embedding texts
+  per minute, and every chunk is one). On a 429, ingestion waits the `retryDelay` Gemini asks
+  for instead of failing. Users never see raw provider errors. A 20-page table-heavy PDF
+  takes about 20 seconds.
 - **Cookie sessions.** httpOnly, SameSite=Lax JWT cookie. The web app proxies `/api` so
   the cookie is first-party and there is no CORS surface.
 
@@ -138,8 +141,10 @@ The brief listed six things early users said. Each one drove a decision:
    security as a second isolation layer), a job queue, and object storage if originals are
    ever kept. Backups would also keep deleted data around for their retention window, which
    must be documented.
-5. **Abuse and cost.** Auth is rate-limited, but uploads and questions are not yet metered
-   per user, so one account could run up model costs.
+5. **Abuse, cost and shared quotas.** Auth is rate-limited, but uploads and questions are not
+   yet metered per user. On the free Gemini tier all users share one key's quota (including
+   a daily cap), so one user uploading a large PDF slows everyone else, and a long document
+   can still run out of daily quota. Production needs a paid tier and per-user limits.
 6. **Refusing too often.** Strict verification sometimes rejects a correct answer whose
    model quote was slightly paraphrased. That is the right failure mode for this product,
    but it should be measured.
