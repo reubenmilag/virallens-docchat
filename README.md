@@ -4,7 +4,7 @@ Sign up, upload your own PDFs, text or Markdown files, and ask questions in plai
 language. Every answer links to the exact passages it came from, and when your
 documents don't contain the answer, DocChat says so instead of guessing.
 
-**Live demo:** _deployed URL goes here_ (free hosting: the first request after 15 idle
+**Live demo:** https://docchat-hito.onrender.com (free hosting: the first request after 15 idle
 minutes takes about a minute to wake up, and **all accounts and documents are wiped
 whenever the server restarts**, so if your upload disappears, that's why.)
 **Run locally (one command after setup):** `npm run dev`
@@ -16,7 +16,7 @@ whenever the server restarts**, so if your upload disappears, that's why.)
 Requirements: Node.js 20+ and a Gemini API key (free at https://aistudio.google.com/apikey).
 
 ```bash
-git clone <this repo> && cd virallens-docchat
+git clone https://github.com/reubenmilag/virallens-docchat.git && cd virallens-docchat
 npm install
 cp .env.example .env        # then set GEMINI_API_KEY and JWT_SECRET (openssl rand -hex 32)
 npm run dev                 # web on http://localhost:3000, API on :4000
@@ -112,7 +112,10 @@ The brief listed six things early users said. Each one drove a decision:
 - **A proper job queue.** Ingestion runs in-process. Fine for one server; restarts mark
   in-flight documents as failed.
 - **Evaluation harness.** I tested with hand-built fixtures (a multi-page rate card whose
-  tables continue across pages, in two versions, with an injected instruction). A labelled
+  tables continue across pages, in two versions, with an injected instruction), locally
+  and against the live deployment: table lookups, codes, a table continued on page 2,
+  "not in the document", the injected instruction, a second user, a new version and a
+  delete all behaved as intended. A labelled
   eval set would be the next step before tuning retrieval further.
 
 ## Biggest risks
